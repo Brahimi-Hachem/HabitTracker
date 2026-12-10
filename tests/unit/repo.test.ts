@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { addDays, logicalDay } from '../../src/domain/daybound';
 import { db } from '../../src/db/schema';
 import { trashDaysLeft } from '../../src/domain/trash';
@@ -172,5 +172,20 @@ describe('delete, restore and trash (spec 4)', () => {
     const row = await db.habits.get(h.id);
     expect(row?.deleted_at).not.toBeNull();
     expect(trashDaysLeft(row?.deleted_at ?? null, 30, Date.now())).toBeNull();
+  });
+});
+
+describe('delete/restore with identical clock readings (regression)', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('an earlier undo stays undone even when delete and undo share a millisecond', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-10T18:00:00.000Z'));
+    const h = await createHabit(input());
+    await setCheck(h.id, addDays(today(), -1), true);
+    await setCheck(h.id, addDays(today(), -1), false);
+    await deleteHabit(h.id); // same frozen clock as the undo above
+    await restoreHabit(h.id);
+    expect((await db.check_ins.get(checkInId(h.id, addDays(today(), -1))))?.deleted_at).not.toBeNull();
   });
 });

@@ -1,6 +1,7 @@
 import { useEffect } from 'preact/hooks';
 import { db } from './db/schema';
 import { initRepo } from './db/repo';
+import { startSync } from './sync';
 import { go, parentHash, useRoute, type Route } from './router';
 import { Icon, type IconName } from './ui/components/Icon';
 import { Toast, showToast } from './ui/components/Toast';
@@ -26,7 +27,9 @@ export function App() {
   const settings = useLiveQuery(() => db.settings.get('singleton'), []);
 
   useEffect(() => {
-    initRepo().catch((e) => showToast(e instanceof Error ? e.message : 'Could not open local data.'));
+    initRepo()
+      .then(() => startSync())
+      .catch((e) => showToast(e instanceof Error ? e.message : 'Could not open local data.'));
   }, []);
 
   const theme = settings?.theme;

@@ -271,9 +271,13 @@ export async function deleteHabit(id: string): Promise<Habit> {
   return tx(async () => {
     const cur = await db.habits.get(id);
     if (!cur || cur.deleted_at) throw new Error('Habit not found.');
-    const ts = nowIso();
+    let ts = nowIso();
     const device = await getDevice();
-    const checks = await db.check_ins.filter((c) => c.habit_id === id && !c.deleted_at).toArray();
+    const all = await db.check_ins.filter((c) => c.habit_id === id).toArray();
+    // restoreHabit matches check-ins by deleted_at, so this stamp must not equal an earlier undo's stamp.
+    const taken = new Set(all.map((c) => c.deleted_at).filter((d): d is string => d !== null));
+    while (taken.has(ts)) ts = new Date(Date.parse(ts) + 1).toISOString();
+    const checks = all.filter((c) => !c.deleted_at);
     for (const c of checks) await save('check_ins', { ...c, deleted_at: ts }, device, ts);
     return save('habits', { ...cur, deleted_at: ts }, device, ts);
   });

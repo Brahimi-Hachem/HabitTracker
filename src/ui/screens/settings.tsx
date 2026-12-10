@@ -6,6 +6,7 @@ import { plural } from '../format';
 import { db, type Category } from '../../db/schema';
 import { HABIT_COLORS } from '../presets';
 import { Icon } from '../components/Icon';
+import { SyncPanel } from '../components/SyncPanel';
 import { showToast } from '../components/Toast';
 import { safely } from '../storage';
 import { useLiveQuery } from '../hooks/useLiveQuery';
@@ -80,6 +81,8 @@ export function SettingsScreen() {
       <header class="page-head">
         <h1 id="settings-title">Settings</h1>
       </header>
+
+      <SyncPanel />
 
       <section class="card" aria-labelledby="day-title">
         <h2 id="day-title">Day and week</h2>
