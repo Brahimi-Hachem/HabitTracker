@@ -18,8 +18,10 @@ import { NotesScreen } from './ui/screens/notes';
 import { NoteEditor } from './ui/screens/note-editor';
 import { useLiveQuery } from './ui/hooks/useLiveQuery';
 import { useMediaQuery } from './ui/hooks/useEnv';
+import { NextUp } from './ui/planner/next-up';
 
-const DESKTOP = '(min-width: 900px)';
+// Tablets (768-1023) keep the bottom bar but get wider columns; the sidebar starts at 1024.
+const DESKTOP = '(min-width: 1024px)';
 
 type TabName = 'today' | 'habits' | 'plan' | 'log' | 'notes';
 
@@ -97,9 +99,20 @@ export function App() {
     );
   }
 
-  // Desktop: sidebar + two columns on Today; Add/Edit habit and Add/Edit event are centred dialogs.
-  const twoPane = route.name === 'today' || route.name === 'new' || route.name === 'detail' || route.name === 'edit';
-  const rightPane = route.name === 'detail' || route.name === 'edit' ? <DetailScreen id={route.id} desktop /> : <EmptyPane />;
+  // Desktop: sidebar + two columns on Today and Notes; Add/Edit habit and Add/Edit event are centred dialogs.
+  const notesPane = route.name === 'notes' || route.name === 'note';
+  const twoPane = route.name === 'today' || route.name === 'new' || route.name === 'detail' || route.name === 'edit' || notesPane;
+  const leftPane = notesPane ? <NotesScreen /> : <TodayScreen desktop />;
+  const rightPane = notesPane ? (
+    route.name === 'note' ? <NoteEditor id={route.id} /> : <EmptyPane text="Pick a note to read or edit it." />
+  ) : route.name === 'detail' || route.name === 'edit' ? (
+    <DetailScreen id={route.id} desktop />
+  ) : (
+    <>
+      <NextUp tz={settings?.timezone} />
+      <EmptyPane />
+    </>
+  );
   const wide = route.name === 'plan' || route.name === 'event' || route.name === 'habits' || route.name === 'log' || route.name === 'notes' || route.name === 'note' || route.name === 'stats' || route.name === 'settings';
   return (
     <div class="app desktop">
@@ -108,8 +121,8 @@ export function App() {
         {!twoPane ? (
           <MainScreen route={route} desktop />
         ) : (
-          <div class="two-pane">
-            <TodayScreen desktop />
+          <div class={`two-pane${notesPane ? ' split-notes' : ''}${route.name === 'detail' ? ' detail-focus' : ''}`}>
+            {leftPane}
             <div class="pane-right">{rightPane}</div>
           </div>
         )}
@@ -222,10 +235,10 @@ function Sidebar({ active }: { active: string }) {
   );
 }
 
-function EmptyPane() {
+function EmptyPane({ text = 'Select a habit to see its streak and last 30 days.' }: { text?: string }) {
   return (
     <div class="empty-pane">
-      <p>Select a habit to see its streak and last 30 days.</p>
+      <p>{text}</p>
     </div>
   );
 }

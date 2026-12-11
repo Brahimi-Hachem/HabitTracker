@@ -102,7 +102,7 @@
   padding-top: var(--sp-3);
 }
 
-@media (min-width: 900px) {
+@media (min-width: 1024px) {
   .topbar {
     display: none;
   }

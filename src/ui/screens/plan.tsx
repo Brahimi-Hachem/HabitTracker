@@ -10,7 +10,7 @@ import { useLiveQuery } from '../hooks/useLiveQuery';
 import { useNow } from '../hooks/useNow';
 import { MonthGrid } from '../planner/month-grid';
 import { TimeGrid } from '../planner/time-grid';
-import { hourOf, monthYear, shortDay } from '../planner/time';
+import { clockOf, hourOf, monthYear, shortDay } from '../planner/time';
 
 const VIEWS: { id: PlanView; label: string }[] = [
   { id: 'day', label: 'Day' },
@@ -98,16 +98,41 @@ export function PlanScreen({ view, date }: { view: PlanView; date: string | null
           todayKey={todayKey}
         />
       ) : (
-        <TimeGrid
-          days={layout.days}
-          occurrences={occurrences}
-          eventsById={eventsById}
-          tz={tz}
-          todayKey={todayKey}
-          nowMs={now}
-          compact={view === 'week'}
-          onSlot={(day, hour) => go(`#/event/new?date=${day}&hour=${hour}`)}
-        />
+        <div class={`plan-body${view === 'day' ? ' day' : ''}`}>
+          <TimeGrid
+            days={layout.days}
+            occurrences={occurrences}
+            eventsById={eventsById}
+            tz={tz}
+            todayKey={todayKey}
+            nowMs={now}
+            compact={view === 'week'}
+            onSlot={(day, hour) => go(`#/event/new?date=${day}&hour=${hour}`)}
+          />
+          {view === 'day' && (
+            <aside class="plan-side card" aria-labelledby="plan-side-title">
+              <h2 id="plan-side-title">Day list</h2>
+              {occurrences.length === 0 ? (
+                <p class="muted">Nothing planned this day.</p>
+              ) : (
+                <ol class="plan-side-list">
+                  {[...occurrences].sort((a, b) => a.startMs - b.startMs).map((o) => {
+                    const ev = eventsById.get(o.eventId);
+                    if (!ev) return null;
+                    return (
+                      <li key={o.key}>
+                        <a class="next-item" href={`#/event/${ev.id}`} style={{ '--ev': ev.color }}>
+                          <span class="next-time">{ev.all_day ? 'All day' : clockOf(o.startMs, tz)}</span>
+                          <span class="next-title">{ev.title}</span>
+                        </a>
+                      </li>
+                    );
+                  })}
+                </ol>
+              )}
+            </aside>
+          )}
+        </div>
       )}
 
       {events !== undefined && live.length === 0 && (

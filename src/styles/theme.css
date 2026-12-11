@@ -1058,7 +1058,7 @@ input.count-input {
 
 /* ---- >= 900: desktop sidebar + two columns -------------------------------- */
 
-@media (min-width: 900px) {
+@media (min-width: 1024px) {
   .app.desktop {
     display: grid;
     grid-template-columns: 220px 1fr;
@@ -1108,11 +1108,6 @@ input.count-input {
   .app.desktop .main {
     max-width: none;
     padding: 2rem 2.5rem;
-  }
-
-  .app.desktop .main > .screen,
-  .app.desktop .main > section {
-    max-width: 760px;
   }
 
   .two-pane {

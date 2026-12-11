@@ -1,0 +1,248 @@
+/* v2 responsive layout. Mobile (<768px) is unchanged; this file only adds width-aware rules.
+   Breakpoints: tablet 768+ (bottom bar, wider columns), desktop 1024+ (sidebar + content max),
+   wide 1440+ (bigger content max). Colours come from theme.css tokens only. */
+
+:root {
+  --content-max: 1200px;
+}
+
+/* Plan wrapper: week grid keeps its own sideways scroll on phones instead of widening the page. */
+.plan-body {
+  min-width: 0;
+}
+.plan-body > .tg {
+  overflow-x: auto;
+}
+
+/* Plan day list is a desktop-only side panel (shown from 1024 by the rule below). */
+.plan-side {
+  display: none;
+}
+
+/* ---- tablet + desktop: wider columns and multi-column grids --------------- */
+
+@media (min-width: 768px) {
+  .main {
+    max-width: 880px;
+  }
+
+  /* 30-day strip: 15 columns that can shrink (cells used to force the card wider than the page) */
+  .strip {
+    grid-template-columns: repeat(15, minmax(0, 1fr));
+  }
+
+  /* Habits index: tiles instead of one long list */
+  .habit-index {
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  }
+
+  /* Today habit list: two cards per row when the column is wide enough (desktop left pane stays one column) */
+  .habit-list {
+    grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+    align-items: start;
+  }
+
+  .note-list {
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    align-items: start;
+  }
+
+  /* Stats: stat tiles across, then trend | active, heatmap full width, archived | export */
+  .screen[aria-labelledby='stats-title'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+  .screen[aria-labelledby='stats-title'] > .page-head,
+  .screen[aria-labelledby='stats-title'] > .stat-cards {
+    grid-column: 1 / -1;
+  }
+  .stat-cards {
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  }
+  .screen[aria-labelledby='stats-title'] > section[aria-labelledby='trend-title'] {
+    order: 1;
+  }
+  .screen[aria-labelledby='stats-title'] > section[aria-labelledby='active-title'] {
+    order: 2;
+  }
+  .screen[aria-labelledby='stats-title'] > section[aria-labelledby='heat-title'] {
+    order: 3;
+    grid-column: 1 / -1;
+  }
+  .screen[aria-labelledby='stats-title'] > section[aria-labelledby='archived-title'] {
+    order: 4;
+  }
+  .screen[aria-labelledby='stats-title'] > section[aria-labelledby='export-title'] {
+    order: 5;
+  }
+
+  /* Settings: two columns of sections */
+  .screen[aria-labelledby='settings-title'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+  .screen[aria-labelledby='settings-title'] > .page-head {
+    grid-column: 1 / -1;
+  }
+
+  /* Log: food / weight / workouts cards in two columns; weight trend full width */
+  .log-food,
+  .log-weight,
+  .log-workouts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+    align-items: start;
+  }
+  .log-food > .summary,
+  .log-food > .card:first-child {
+    grid-column: 1 / -1;
+  }
+  .log-weight > section[aria-labelledby='weigh-title'] {
+    order: 1;
+  }
+  .log-weight > section[aria-labelledby='log-weights-title'] {
+    order: 2;
+  }
+  .log-weight > section[aria-labelledby='trend-title'] {
+    order: 3;
+    grid-column: 1 / -1;
+  }
+}
+
+/* Habit detail on a full tablet page: chart + science side by side (desktop pane uses the container rule below). */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .screen[aria-labelledby='detail-title'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+  .screen[aria-labelledby='detail-title'] > .detail-title,
+  .screen[aria-labelledby='detail-title'] > .stat-cards,
+  .screen[aria-labelledby='detail-title'] > .form-actions {
+    grid-column: 1 / -1;
+  }
+  .screen[aria-labelledby='detail-title'] > section[aria-labelledby='strip-title'] {
+    order: 1;
+  }
+  .screen[aria-labelledby='detail-title'] > section[aria-labelledby^='science-'] {
+    order: 2;
+  }
+  .screen[aria-labelledby='detail-title'] > section[aria-labelledby='today-actions-title'] {
+    order: 3;
+  }
+  .screen[aria-labelledby='detail-title'] > section[aria-labelledby='urge-title'] {
+    order: 4;
+  }
+  .screen[aria-labelledby='detail-title'] > section.card:not([aria-labelledby]) {
+    order: 5;
+    grid-column: 1 / -1;
+  }
+  .screen[aria-labelledby='detail-title'] > .form-actions {
+    order: 6;
+  }
+}
+
+/* ---- desktop 1024+: sidebar shell, content max-width, split panes --------- */
+
+@media (min-width: 1024px) {
+  .app.desktop .main,
+  .app.desktop .main.wide {
+    max-width: var(--content-max);
+    width: 100%;
+    margin-inline: auto;
+    padding: 2rem 2.5rem;
+  }
+
+  .screen {
+    max-width: none;
+  }
+
+  /* Today: habits left, next-up + hint right (pane is narrow, so one column) */
+  .two-pane {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  }
+
+  /* Habit detail: wider right pane so chart and science sit side by side */
+  .two-pane.detail-focus {
+    grid-template-columns: minmax(0, 0.75fr) minmax(0, 1.25fr);
+  }
+
+  /* Notes: list left, editor right */
+  .two-pane.split-notes {
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  }
+  .two-pane.split-notes .note-list {
+    grid-template-columns: 1fr;
+  }
+  .pane-right .back-btn {
+    display: none;
+  }
+
+  /* Plan day view: timeline left, day list right */
+  .plan-body.day {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 300px;
+    gap: 2rem;
+    align-items: start;
+  }
+  .plan-body.day > .plan-side {
+    display: block;
+    position: sticky;
+    top: 2rem;
+  }
+}
+
+.plan-side-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+@media (min-width: 1440px) {
+  :root {
+    --content-max: 1400px;
+  }
+}
+
+/* Container rules: habit detail inside the desktop side pane once the pane is wide enough. */
+.pane-right {
+  container: pane / inline-size;
+}
+
+/* Side pane cards are narrower than a page: 10 strip columns fit, 15 do not. */
+.pane-right .strip {
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+}
+
+@container pane (min-width: 560px) {
+  .screen[aria-labelledby='detail-title'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+  .screen[aria-labelledby='detail-title'] > .detail-title,
+  .screen[aria-labelledby='detail-title'] > .stat-cards,
+  .screen[aria-labelledby='detail-title'] > .form-actions {
+    grid-column: 1 / -1;
+  }
+  .screen[aria-labelledby='detail-title'] > section[aria-labelledby='strip-title'] {
+    order: 1;
+  }
+  .screen[aria-labelledby='detail-title'] > section[aria-labelledby^='science-'] {
+    order: 2;
+  }
+  .screen[aria-labelledby='detail-title'] > section[aria-labelledby='today-actions-title'] {
+    order: 3;
+  }
+  .screen[aria-labelledby='detail-title'] > section[aria-labelledby='urge-title'] {
+    order: 4;
+  }
+  .screen[aria-labelledby='detail-title'] > section.card:not([aria-labelledby]) {
+    order: 5;
+    grid-column: 1 / -1;
+  }
+  .screen[aria-labelledby='detail-title'] > .form-actions {
+    order: 6;
+  }
+}

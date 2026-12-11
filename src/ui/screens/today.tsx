@@ -160,7 +160,7 @@ export function TodayScreen({ desktop }: { desktop: boolean }) {
         </div>
       )}
       {day === today && <WeeklyReview today={today} habits={habits ?? []} checks={checks ?? []} tz={settings?.timezone ?? detectTimezone()} />}
-      {day === today && <NextUp tz={settings?.timezone} />}
+      {day === today && !desktop && <NextUp tz={settings?.timezone} />}
       {active.length > 0 && due.length === 0 && <p class="empty muted">Nothing due on this day.</p>}
 
       <ul class="habit-list">
