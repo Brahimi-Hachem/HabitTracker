@@ -204,6 +204,7 @@ a {
 input[type='text'],
 input[type='number'],
 input[type='date'],
+input[type='search'],
 select,
 textarea {
   font: inherit;
@@ -812,6 +813,111 @@ input.count-input {
   font-size: 0.92rem;
 }
 
+/* ---- stats charts (v1.2, SVG, no library) -------------------------------- */
+
+.chart {
+  margin: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.chart-svg {
+  width: 100%;
+  height: auto;
+  max-height: 150px;
+  overflow: visible;
+}
+
+.chart-axis {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.chart-bar {
+  fill: var(--accent);
+}
+
+.chart-gap {
+  fill: var(--border);
+}
+
+.chart-label {
+  fill: var(--muted);
+  font-size: 9px;
+}
+
+.chart figcaption {
+  margin: 0;
+}
+
+.heatmap-scroll {
+  overflow-x: auto;
+  padding-bottom: 0.25rem;
+}
+
+.heatmap-svg {
+  display: block;
+  max-width: none;
+}
+
+.heat-cell.heat-none,
+.heat-cell.heat-0 {
+  fill: var(--cell-missed);
+}
+
+.heat-cell.heat-1 { fill: color-mix(in srgb, var(--accent) 30%, var(--cell-missed)); }
+.heat-cell.heat-2 { fill: color-mix(in srgb, var(--accent) 55%, var(--cell-missed)); }
+.heat-cell.heat-3 { fill: color-mix(in srgb, var(--accent) 78%, var(--cell-missed)); }
+.heat-cell.heat-4 { fill: var(--accent); }
+
+.heat-legend {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.heat-swatch {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border-radius: 2px;
+  background: var(--cell-missed);
+}
+.heat-swatch.heat-1 { background: color-mix(in srgb, var(--accent) 30%, var(--cell-missed)); }
+.heat-swatch.heat-2 { background: color-mix(in srgb, var(--accent) 55%, var(--cell-missed)); }
+.heat-swatch.heat-3 { background: color-mix(in srgb, var(--accent) 78%, var(--cell-missed)); }
+.heat-swatch.heat-4 { background: var(--accent); }
+
+.stat-details {
+  grid-column: 1 / -1;
+}
+
+.stat-details summary {
+  cursor: pointer;
+  color: var(--accent-ink, var(--accent));
+  font-size: 0.9rem;
+  min-height: var(--tap, 44px);
+  display: flex;
+  align-items: center;
+}
+
+.stat-details[open] > .chart {
+  margin-top: 0.4rem;
+}
+
+.stat-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.stat-controls label {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
 /* ---- settings ------------------------------------------------------------ */
 
 .cat-row {
@@ -1043,4 +1149,30 @@ input.count-input {
 .grow-text {
   flex: 1 1 140px;
   overflow-wrap: anywhere;
+}
+
+/* v1.2: tool row wraps on 360-412px; labels never split. v1.5 (D-2): row stays on one line, the move chevrons never sit alone. */
+.habit-tools {
+  flex-wrap: nowrap;
+  gap: 0.3rem;
+}
+
+.habit-tools .round-btn.small {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  flex: 0 0 auto;
+}
+
+.habit-tools .tool-btn {
+  min-width: 0;
+  padding-inline: 0.4rem;
+}
+
+.habit-tools .tool-btn {
+  white-space: nowrap;
+}
+
+.slip-btn {
+  white-space: nowrap;
 }

@@ -5,7 +5,8 @@ import { liveQuery, type Table } from 'dexie';
 import type { HabitDB, OutboxRow, SyncTable } from '../db/schema';
 import { nowIso } from '../db/repo';
 import { remoteWins, tsKey } from './lww';
-import { EPOCH_CURSOR, fromRemote, ON_CONFLICT, Row, SYNC_ORDER, toRemote } from './mapping';
+import { disablePushOnSignOut } from './push';
+import { EPOCH_CURSOR, fromRemote, Row, SYNC_ORDER, SYNC_TABLES, toRemote } from './mapping';
 
 export interface SyncStatus {
   signedIn: boolean;
@@ -156,6 +157,10 @@ export class SyncEngine {
 
   /** Signs out of the server session. Local data and pending changes stay on the device. */
   async signOut(): Promise<void> {
+    // Remove this device's push subscription first, and sync the tombstone while still signed in.
+    if (this.session && (await disablePushOnSignOut().catch(() => false))) {
+      await this.syncNow().catch(() => undefined);
+    }
     const { error } = await this.client.auth.signOut();
     await this.adopt(null);
     if (error) this.set({ lastError: `Sign-out warning: ${error.message}` });
@@ -282,6 +287,7 @@ export class SyncEngine {
       for (const t of SYNC_ORDER) {
         const recs = await this.tableOf(t).toArray();
         for (const rec of recs) {
+          if (SYNC_TABLES[t].localOnly?.(rec)) continue;
           const has = await this.db.outbox.where('[table+record_id]').equals([t, rec.id]).count();
           if (has === 0) await this.db.outbox.add({ table: t, record_id: rec.id, created_at: ts, attempts: 0 });
         }
@@ -290,11 +296,12 @@ export class SyncEngine {
   }
 
   private tx<T>(fn: () => Promise<T>): Promise<T> {
-    return this.db.transaction('rw', [this.db.habits, this.db.check_ins, this.db.categories, this.db.settings, this.db.outbox, this.db.meta], fn);
+    const stores = [...SYNC_ORDER.map((t) => this.db.table(t)), this.db.outbox, this.db.meta];
+    return this.db.transaction('rw', stores, fn);
   }
 
   private tableOf(t: SyncTable): Table<AnyRec, string> {
-    return this.db[t] as unknown as Table<AnyRec, string>;
+    return this.db.table(t) as unknown as Table<AnyRec, string>;
   }
 
   // ---- push ---------------------------------------------------------------
@@ -315,7 +322,7 @@ export class SyncEngine {
     const recs: { row: OutboxRow; rec: AnyRec }[] = [];
     for (const row of items) {
       const rec = await this.tableOf(table).get(row.record_id);
-      if (!rec) {
+      if (!rec || SYNC_TABLES[table].localOnly?.(rec)) {
         await this.db.outbox.delete(row.id as number);
         continue;
       }
@@ -323,7 +330,7 @@ export class SyncEngine {
     }
     if (recs.length === 0) return 0;
 
-    const onConflict = ON_CONFLICT[table];
+    const onConflict = SYNC_TABLES[table].onConflict;
     const res = await this.client.from(table).upsert(recs.map((r) => toRemote(table, r.rec, userId)), { onConflict });
     if (!res.error) {
       await this.ack(recs);

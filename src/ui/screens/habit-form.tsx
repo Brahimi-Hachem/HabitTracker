@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { createHabit, habitToInput, updateHabit, validateHabit, ValidationError, type FieldErrors, type HabitInput } from '../../db/repo';
-import type { Category, Habit, HabitType, ScheduleType } from '../../db/schema';
+import type { Category, Habit, HabitKind, HabitType, ScheduleType } from '../../db/schema';
 import { HABIT_COLORS, HABIT_ICONS, WEEKDAYS } from '../presets';
 import { Icon, type IconName } from '../components/Icon';
 import { showToast } from '../components/Toast';
@@ -19,10 +19,13 @@ const DEFAULT_COLOR = HABIT_COLORS[0];
 export function HabitForm({ habit, today, categories, doneHash }: Props) {
   const init = habit ? habitToInput(habit) : null;
   const [name, setName] = useState(init?.name ?? '');
+  const [kind, setKind] = useState<HabitKind>(init?.kind ?? 'build');
   const [type, setType] = useState<HabitType>(init?.type ?? 'check');
-  const [target, setTarget] = useState(init?.target != null ? String(init.target) : '');
+  // Count target is shown as-is; timer target is typed in minutes and stored as seconds.
+  const [target, setTarget] = useState(init?.target != null ? String(init.type === 'timer' ? init.target / 60 : init.target) : '');
   const [unit, setUnit] = useState(init?.unit ?? '');
-  const [schedule, setSchedule] = useState<ScheduleType>(init?.schedule_type === 'weekdays' ? 'weekdays' : 'daily');
+  const [schedule, setSchedule] = useState<ScheduleType>(init?.schedule_type ?? 'daily');
+  const [scheduleN, setScheduleN] = useState(init?.schedule_n != null ? String(init.schedule_n) : '');
   const [days, setDays] = useState<number[]>(init?.schedule_days ?? [1, 2, 3, 4, 5]);
   const [categoryId, setCategoryId] = useState(init?.category_id ?? '');
   const [color, setColor] = useState(init?.color ?? DEFAULT_COLOR);
@@ -37,14 +40,18 @@ export function HabitForm({ habit, today, categories, doneHash }: Props) {
 
   const toggleDay = (d: number) => setDays((cur) => (cur.includes(d) ? cur.filter((x) => x !== d) : [...cur, d]));
 
+  const needsN = schedule === 'per_week' || schedule === 'per_month' || schedule === 'every_n_days';
+  const targetNum = target.trim() === '' ? null : Number(target);
+
   const buildInput = (): HabitInput => ({
+    kind,
     name,
     type,
-    target: type === 'count' ? (target.trim() === '' ? null : Number(target)) : null,
+    target: type === 'count' ? targetNum : type === 'timer' ? (targetNum === null ? null : Math.round(targetNum * 60)) : null,
     unit: type === 'count' ? unit : null,
     schedule_type: schedule,
     schedule_days: schedule === 'weekdays' ? days : null,
-    schedule_n: null,
+    schedule_n: needsN ? (scheduleN.trim() === '' ? null : Number(scheduleN)) : null,
     start_date: startDate,
     category_id: categoryId || null,
     color,
@@ -93,13 +100,37 @@ export function HabitForm({ habit, today, categories, doneHash }: Props) {
         {err('name')}
       </div>
 
-      <fieldset class="field">
+      <fieldset class="field" aria-describedby={errors.kind ? 'err-kind' : undefined}>
+        <legend>Kind</legend>
+        <div class="segmented">
+          <label><input type="radio" name="kind" checked={kind === 'build'} onChange={() => setKind('build')} /> Build it</label>
+          <label><input type="radio" name="kind" checked={kind === 'quit'} onChange={() => { setKind('quit'); setType('check'); }} /> Quit it</label>
+        </div>
+        {kind === 'quit' && <p class="muted small">Clean by default. Log a slip on the days you slip; the streak resets to 0 and best is kept.</p>}
+        {err('kind')}
+      </fieldset>
+
+      <fieldset class="field" aria-describedby={errors.type ? 'err-type' : undefined}>
         <legend>Type</legend>
         <div class="segmented">
           <label><input type="radio" name="type" checked={type === 'check'} onChange={() => setType('check')} /> Yes / no</label>
-          <label><input type="radio" name="type" checked={type === 'count'} onChange={() => setType('count')} /> Count</label>
+          {kind === 'build' && (
+            <>
+              <label><input type="radio" name="type" checked={type === 'count'} onChange={() => setType('count')} /> Count</label>
+              <label><input type="radio" name="type" checked={type === 'timer'} onChange={() => setType('timer')} /> Timer</label>
+            </>
+          )}
         </div>
+        {err('type')}
       </fieldset>
+
+      {type === 'timer' && (
+        <div class={`field${errors.target ? ' has-error' : ''}`}>
+          <label for="field-target">Goal in minutes (optional)</label>
+          <input id="field-target" type="number" inputMode="numeric" min={1} step={1} value={target} aria-invalid={invalid('target')} aria-describedby={errors.target ? 'err-target' : undefined} onInput={(e) => setTarget((e.target as HTMLInputElement).value)} />
+          {err('target')}
+        </div>
+      )}
 
       {type === 'count' && (
         <div class="two-col">
@@ -120,6 +151,9 @@ export function HabitForm({ habit, today, categories, doneHash }: Props) {
         <div class="segmented">
           <label><input type="radio" name="schedule" checked={schedule === 'daily'} onChange={() => setSchedule('daily')} /> Every day</label>
           <label><input type="radio" name="schedule" checked={schedule === 'weekdays'} onChange={() => setSchedule('weekdays')} /> Weekdays</label>
+          <label><input type="radio" name="schedule" checked={schedule === 'per_week'} onChange={() => setSchedule('per_week')} /> X per week</label>
+          <label><input type="radio" name="schedule" checked={schedule === 'per_month'} onChange={() => setSchedule('per_month')} /> X per month</label>
+          <label><input type="radio" name="schedule" checked={schedule === 'every_n_days'} onChange={() => setSchedule('every_n_days')} /> Every N days</label>
         </div>
         {schedule === 'weekdays' && (
           <div class="day-chips" role="group" aria-label="Days" id="field-schedule_days">
@@ -131,6 +165,16 @@ export function HabitForm({ habit, today, categories, doneHash }: Props) {
           </div>
         )}
         {err('schedule_days')}
+        {needsN && (
+          <div class={`field${errors.schedule_n ? ' has-error' : ''}`}>
+            <label for="field-schedule_n">
+              {schedule === 'per_week' ? 'Times per week (1-7)' : schedule === 'per_month' ? 'Times per month (1-31)' : 'Every how many days'}
+            </label>
+            <input id="field-schedule_n" type="number" inputMode="numeric" min={1} step={1} value={scheduleN} aria-invalid={invalid('schedule_n')} aria-describedby={errors.schedule_n ? 'err-schedule_n' : undefined} onInput={(e) => setScheduleN((e.target as HTMLInputElement).value)} />
+            {err('schedule_n')}
+          </div>
+        )}
+        {err('schedule')}
       </fieldset>
 
       <div class="two-col">

@@ -10,16 +10,53 @@ import { DetailScreen } from './ui/screens/detail';
 import { HabitFormScreen } from './ui/screens/habit-form-screen';
 import { StatsScreen } from './ui/screens/stats';
 import { SettingsScreen } from './ui/screens/settings';
+import { HabitsScreen } from './ui/screens/habits';
+import { PlanScreen } from './ui/screens/plan';
+import { EventFormScreen } from './ui/screens/event-form';
+import { LogScreen } from './ui/screens/log';
+import { NotesScreen } from './ui/screens/notes';
+import { NoteEditor } from './ui/screens/note-editor';
 import { useLiveQuery } from './ui/hooks/useLiveQuery';
 import { useMediaQuery } from './ui/hooks/useEnv';
 
 const DESKTOP = '(min-width: 900px)';
 
-const NAV: { name: 'today' | 'stats' | 'settings'; label: string; icon: IconName; hash: string }[] = [
-  { name: 'today', label: 'Today', icon: 'today', hash: '#/today' },
+type TabName = 'today' | 'habits' | 'plan' | 'log' | 'notes';
+
+// Bottom bar (mobile) and sidebar (desktop) share these five. Stats and Settings sit in the header / sidebar foot.
+const TABS: { name: TabName; label: string; icon: IconName; hash: string }[] = [
+  { name: 'today', label: 'Today', icon: 'sun', hash: '#/today' },
+  { name: 'habits', label: 'Habits', icon: 'list', hash: '#/habits' },
+  { name: 'plan', label: 'Plan', icon: 'today', hash: '#/plan' },
+  { name: 'log', label: 'Log', icon: 'log', hash: '#/log' },
+  { name: 'notes', label: 'Notes', icon: 'note', hash: '#/notes' },
+];
+
+const UTILITY: { name: 'stats' | 'settings'; label: string; icon: IconName; hash: string }[] = [
   { name: 'stats', label: 'Stats', icon: 'stats', hash: '#/stats' },
   { name: 'settings', label: 'Settings', icon: 'settings', hash: '#/settings' },
 ];
+
+/** Which tab (or utility) the current route belongs to, for aria-current. */
+function activeKey(route: Route): TabName | 'stats' | 'settings' {
+  switch (route.name) {
+    case 'habits':
+      return 'habits';
+    case 'plan':
+    case 'event':
+      return 'plan';
+    case 'log':
+      return 'log';
+    case 'notes':
+    case 'note':
+      return 'notes';
+    case 'stats':
+    case 'settings':
+      return route.name;
+    default:
+      return 'today';
+  }
+}
 
 export function App() {
   const route = useRoute();
@@ -43,29 +80,32 @@ export function App() {
     }
   }, [theme]);
 
-  const navActive = route.name === 'stats' ? 'stats' : route.name === 'settings' ? 'settings' : 'today';
-  const isForm = route.name === 'new' || route.name === 'edit';
+  const active = activeKey(route);
+  const isForm = route.name === 'new' || route.name === 'edit' || route.name === 'event';
 
   if (!desktop) {
-    const hideTabs = route.name === 'detail' || isForm;
+    const hideChrome = route.name === 'detail' || route.name === 'note' || isForm;
     return (
       <div class="app">
-        <main class={`main${hideTabs ? ' no-tabs' : ''}`} id="main">
+        {!hideChrome && <TopBar active={active} />}
+        <main class={`main${hideChrome ? ' no-tabs' : ''}`} id="main">
           <MainScreen route={route} desktop={false} />
         </main>
-        {!hideTabs && <TabBar active={navActive} />}
+        {!hideChrome && <TabBar active={active} />}
         <Toast />
       </div>
     );
   }
 
-  // Desktop: sidebar + two columns; Add/Edit is a centred dialog over Today.
+  // Desktop: sidebar + two columns on Today; Add/Edit habit and Add/Edit event are centred dialogs.
+  const twoPane = route.name === 'today' || route.name === 'new' || route.name === 'detail' || route.name === 'edit';
   const rightPane = route.name === 'detail' || route.name === 'edit' ? <DetailScreen id={route.id} desktop /> : <EmptyPane />;
+  const wide = route.name === 'plan' || route.name === 'event' || route.name === 'habits' || route.name === 'log' || route.name === 'notes' || route.name === 'note' || route.name === 'stats' || route.name === 'settings';
   return (
     <div class="app desktop">
-      <Sidebar active={navActive} />
-      <main class="main" id="main">
-        {route.name === 'stats' || route.name === 'settings' ? (
+      <Sidebar active={active} />
+      <main class={`main${wide ? ' wide' : ''}`} id="main">
+        {!twoPane ? (
           <MainScreen route={route} desktop />
         ) : (
           <div class="two-pane">
@@ -80,8 +120,23 @@ export function App() {
   );
 }
 
+const PLAN_DEFAULT = { view: 'day' as const, date: null };
+
 function MainScreen({ route, desktop }: { route: Route; desktop: boolean }) {
   switch (route.name) {
+    case 'habits':
+      return <HabitsScreen />;
+    case 'plan':
+      return <PlanScreen view={route.view} date={route.date} />;
+    case 'event':
+      // Desktop shows the Plan behind the event dialog; mobile shows the form as a page.
+      return desktop ? <PlanScreen view={PLAN_DEFAULT.view} date={route.date} /> : <EventFormScreen route={route} />;
+    case 'log':
+      return <LogScreen tab={route.tab} date={route.date} />;
+    case 'notes':
+      return <NotesScreen />;
+    case 'note':
+      return <NoteEditor id={route.id} />;
     case 'stats':
       return <StatsScreen />;
     case 'settings':
@@ -100,7 +155,7 @@ function FormDialog({ route }: { route: Route }) {
   return (
     <dialog class="dialog" onClose={() => go(parentHash(route))} ref={openModal}>
       <div class="dialog-body">
-        <HabitFormScreen route={route} />
+        {route.name === 'event' ? <EventFormScreen route={route} /> : <HabitFormScreen route={route} />}
       </div>
     </dialog>
   );
@@ -110,10 +165,32 @@ function openModal(el: HTMLDialogElement | null): void {
   if (el && !el.open) el.showModal();
 }
 
+/** Mobile header: app name left, Stats and Settings icon buttons right. */
+function TopBar({ active }: { active: string }) {
+  return (
+    <header class="topbar">
+      <span class="topbar-title">Habits</span>
+      <nav class="topbar-actions" aria-label="Stats and settings">
+        {UTILITY.map((u) => (
+          <a
+            key={u.name}
+            href={u.hash}
+            class="icon-btn"
+            aria-label={u.label}
+            aria-current={active === u.name ? "page" : undefined}
+          >
+            <Icon name={u.icon} />
+          </a>
+        ))}
+      </nav>
+    </header>
+  );
+}
+
 function TabBar({ active }: { active: string }) {
   return (
     <nav class="tabbar" aria-label="Main">
-      {NAV.map((n) => (
+      {TABS.map((n) => (
         <a key={n.name} href={n.hash} class={`tab${active === n.name ? ' active' : ''}`} aria-current={active === n.name ? 'page' : undefined}>
           <Icon name={n.icon} />
           <span>{n.label}</span>
@@ -127,12 +204,20 @@ function Sidebar({ active }: { active: string }) {
   return (
     <nav class="sidebar" aria-label="Main">
       <div class="brand">Habits</div>
-      {NAV.map((n) => (
+      {TABS.map((n) => (
         <a key={n.name} href={n.hash} class={`side-link${active === n.name ? ' active' : ''}`} aria-current={active === n.name ? 'page' : undefined}>
           <Icon name={n.icon} />
           <span>{n.label}</span>
         </a>
       ))}
+      <div class="sidebar-foot">
+        {UTILITY.map((u) => (
+          <a key={u.name} href={u.hash} class={`side-link${active === u.name ? ' active' : ''}`} aria-current={active === u.name ? 'page' : undefined}>
+            <Icon name={u.icon} />
+            <span>{u.label}</span>
+          </a>
+        ))}
+      </div>
     </nav>
   );
 }

@@ -62,3 +62,19 @@ export function weekStartOf(day: string, weekStart: WeekStart): string {
 export function monthStartOf(day: string): string {
   return `${day.slice(0, 8)}01`;
 }
+
+/** Last calendar day of the month that contains `day`. */
+export function monthEndOf(day: string): string {
+  const y = Number(day.slice(0, 4));
+  const m = Number(day.slice(5, 7));
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return format(y, m, last);
+}
+
+/** Shifts a day by whole calendar months, clamped to the 1st (for month trends). */
+export function addMonthsStart(day: string, n: number): string {
+  const y = Number(day.slice(0, 4));
+  const m = Number(day.slice(5, 7)) - 1 + n;
+  const dt = new Date(Date.UTC(y, m, 1));
+  return format(dt.getUTCFullYear(), dt.getUTCMonth() + 1, 1);
+}

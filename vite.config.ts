@@ -33,6 +33,7 @@ export default defineConfig(({ mode }) => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,png,svg,webmanifest}'],
+          importScripts: ['push-sw.js'],
         },
       }),
     ],

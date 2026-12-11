@@ -7,6 +7,8 @@ import { db, type Category } from '../../db/schema';
 import { HABIT_COLORS } from '../presets';
 import { Icon } from '../components/Icon';
 import { SyncPanel } from '../components/SyncPanel';
+import { NotifyToggle } from '../components/NotifyToggle';
+import { ProfileCard } from '../log/profile-card';
 import { showToast } from '../components/Toast';
 import { safely } from '../storage';
 import { useLiveQuery } from '../hooks/useLiveQuery';
@@ -103,6 +105,21 @@ export function SettingsScreen() {
             ))}
           </div>
         </fieldset>
+        <div class="field">
+          <label for="freeze-allowance">Freezes per month</label>
+          <input
+            id="freeze-allowance"
+            type="number"
+            inputMode="numeric"
+            min={0}
+            max={31}
+            step={1}
+            value={String(settings.freeze_allowance_per_month)}
+            aria-describedby="freeze-allowance-hint"
+            onChange={(e) => void safely(() => updateSettings({ freeze_allowance_per_month: Number((e.target as HTMLInputElement).value) }))}
+          />
+          <p class="hint" id="freeze-allowance-hint">A freeze keeps a streak safe on one day. Resets on the 1st. Skip is unlimited.</p>
+        </div>
       </section>
 
       <section class="card" aria-labelledby="theme-title">
@@ -118,6 +135,16 @@ export function SettingsScreen() {
             ))}
           </div>
         </fieldset>
+      </section>
+
+      <section class="card" aria-labelledby="notify-title">
+        <h2 id="notify-title">Notifications</h2>
+        <NotifyToggle />
+      </section>
+
+      <section class="card" aria-labelledby="profile-title">
+        <h2 id="profile-title">Body profile and target</h2>
+        <ProfileCard />
       </section>
 
       <section class="card" aria-labelledby="cat-title">

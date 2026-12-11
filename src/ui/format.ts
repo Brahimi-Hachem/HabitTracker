@@ -15,14 +15,19 @@ export function longDay(day: string): string {
   });
 }
 
-export function scheduleLabel(h: { schedule_type: string; schedule_days: number[] | null }): string {
-  if (h.schedule_type === 'daily') return 'Every day';
+export function scheduleLabel(h: { schedule_type: string; schedule_days: number[] | null; schedule_n?: number | null; kind?: string }): string {
+  const quit = h.kind === 'quit' ? 'Quit · ' : '';
+  if (h.schedule_type === 'daily') return `${quit}Every day`;
   if (h.schedule_type === 'weekdays') {
     const names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
     const days = [...(h.schedule_days ?? [])].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7));
-    return days.map((d) => names[d]).join(', ') || 'No days';
+    return quit + (days.map((d) => names[d]).join(', ') || 'No days');
   }
-  return h.schedule_type;
+  const n = h.schedule_n ?? 0;
+  if (h.schedule_type === 'per_week') return `${quit}${n} ${n === 1 ? 'time' : 'times'} a week`;
+  if (h.schedule_type === 'per_month') return `${quit}${n} ${n === 1 ? 'time' : 'times'} a month`;
+  if (h.schedule_type === 'every_n_days') return `${quit}Every ${n} days`;
+  return quit + h.schedule_type;
 }
 
 export function plural(n: number, word: string): string {

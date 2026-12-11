@@ -33,6 +33,12 @@ export interface Habit extends Common {
   archived_at: Iso | null;
   notes: string | null;
   reminder_time: string | null;
+  // v1.4 habit science (all optional, nullable)
+  why: string | null;
+  cue: string | null;
+  reward: string | null;
+  stack_after_habit_id: string | null;
+  when_where: string | null;
 }
 
 export type CheckStatus = 'done' | 'skip' | 'freeze' | 'slip';
@@ -61,6 +67,99 @@ export interface Settings extends Common {
   backup_reminder_last_export: Iso | null;
   reminder_time_default: string | null;
   daily_digest_time: string | null;
+  // v1.4 body profile (goal is lose-only for now)
+  sex: 'female' | 'male' | null;
+  birth_year: number | null;
+  height_cm: number | null;
+  activity_level: 'sedentary' | 'light' | 'moderate' | 'active' | null;
+  goal: 'lose';
+  target_rate_kg_week: number | null;
+  kcal_target_override: number | null;
+  timezone: string | null; // IANA, for habit reminder times
+}
+
+// ---- v1.4+ modules (see work/2026-12-10-habit-tracker/spec.md section 8) ----
+
+export interface Food extends Common {
+  name: string;
+  kcal_per_serving: number;
+  serving_label: string;
+  protein_g: number | null;
+  carbs_g: number | null;
+  fat_g: number | null;
+  is_builtin: boolean;
+  favorite: boolean;
+  last_used_at: Iso | null;
+}
+
+export type MealSlot = 'breakfast' | 'lunch' | 'dinner' | 'snack';
+export type FoodSource = 'manual' | 'voice';
+
+export interface FoodEntry extends Common {
+  date: string;
+  meal: MealSlot;
+  food_id: string | null;
+  name: string;
+  servings: number;
+  kcal: number;
+  protein_g: number | null;
+  carbs_g: number | null;
+  fat_g: number | null;
+  source: FoodSource;
+}
+
+export interface Workout extends Common {
+  date: string;
+  type: string;
+  duration_min: number;
+  kcal: number | null;
+  notes: string | null;
+}
+
+export interface Weight extends Common {
+  date: string;
+  kg: number;
+}
+
+export interface Note extends Common {
+  title: string;
+  body: string;
+  date: string | null;
+  habit_id: string | null;
+  pinned: boolean;
+}
+
+export type UrgeOutcome = 'resisted' | 'slipped';
+
+export interface Urge extends Common {
+  habit_id: string;
+  at: Iso;
+  outcome: UrgeOutcome;
+  trigger: string | null;
+  intensity: number;
+  note: string | null;
+}
+
+export type Recurrence = 'none' | 'daily' | 'weekly' | 'monthly';
+
+export interface PlannerEvent extends Common {
+  title: string;
+  start_at: Iso;
+  end_at: Iso | null;
+  timezone: string;
+  all_day: boolean;
+  recurrence: Recurrence;
+  reminder_minutes_before: number[];
+  location: string | null;
+  notes: string | null;
+  color: string;
+}
+
+export interface PushSubscription extends Common {
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+  device_label: string | null;
 }
 
 export interface Device extends Common {
@@ -83,7 +182,9 @@ export interface MetaRow {
   value: unknown;
 }
 
-export type SyncTable = 'habits' | 'check_ins' | 'categories' | 'settings';
+/** Every table that syncs to Supabase. Parents before children is decided in mapping.ts (SYNC_ORDER). */
+export type SyncTable = 'habits' | 'check_ins' | 'categories' | 'settings'
+  | 'foods' | 'food_entries' | 'workouts' | 'weights' | 'notes' | 'urges' | 'planner_events' | 'push_subscriptions';
 
 export class HabitDB extends Dexie {
   habits!: Table<Habit, string>;
@@ -93,6 +194,14 @@ export class HabitDB extends Dexie {
   devices!: Table<Device, string>;
   outbox!: Table<OutboxRow, number>;
   meta!: Table<MetaRow, string>;
+  foods!: Table<Food, string>;
+  food_entries!: Table<FoodEntry, string>;
+  workouts!: Table<Workout, string>;
+  weights!: Table<Weight, string>;
+  notes!: Table<Note, string>;
+  urges!: Table<Urge, string>;
+  planner_events!: Table<PlannerEvent, string>;
+  push_subscriptions!: Table<PushSubscription, string>;
 
   constructor() {
     super('habits-db');
@@ -104,6 +213,17 @@ export class HabitDB extends Dexie {
       devices: 'id',
       outbox: '++id, &[table+record_id]',
       meta: 'key',
+    });
+    // v2: v1.4+ modules. Only new tables need stores; new fields on existing tables need no index.
+    this.version(2).stores({
+      foods: 'id, updated_at, deleted_at, last_used_at, favorite',
+      food_entries: 'id, updated_at, deleted_at, date, food_id',
+      workouts: 'id, updated_at, deleted_at, date',
+      weights: 'id, updated_at, deleted_at, date',
+      notes: 'id, updated_at, deleted_at, habit_id, date, pinned',
+      urges: 'id, updated_at, deleted_at, habit_id, at',
+      planner_events: 'id, updated_at, deleted_at, start_at',
+      push_subscriptions: 'id, updated_at, deleted_at, endpoint',
     });
   }
 }

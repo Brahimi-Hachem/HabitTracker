@@ -1,11 +1,15 @@
-import { deleteHabit, restoreHabit, setHabitArchived } from '../../db/repo';
+import { deleteHabit, restoreHabit, setHabitArchived, setStatus, type StatusWrite } from '../../db/repo';
 import { go } from '../../router';
 import { db, type CheckIn, type Habit } from '../../db/schema';
-import { addDays, logicalDay } from '../../domain/daybound';
+import { addDays, logicalDay, type WeekStart } from '../../domain/daybound';
+import { freezesRemaining } from '../../domain/freeze';
+import { isDue } from '../../domain/schedule';
 import { dayStatus, lastNDays, type DayStatus } from '../../domain/stats';
-import { computeStreaks } from '../../domain/streaks';
+import { formatTimer } from '../../domain/timer';
+import { computeStreaks, isExcused, isSlip } from '../../domain/streaks';
 import { dayOfMonth, longDay, plural, scheduleLabel } from '../format';
 import { Icon, type IconName } from '../components/Icon';
+import { Milestones, ScienceCard, UrgeLog } from '../components/HabitScience';
 import { showToast } from '../components/Toast';
 import { safely } from '../storage';
 import { useLiveQuery } from '../hooks/useLiveQuery';
@@ -23,10 +27,11 @@ export function DetailScreen({ id, desktop }: { id: string; desktop: boolean }) 
   const settings = useLiveQuery(() => db.settings.get('singleton'), []);
   const habit = useLiveQuery(async () => (await db.habits.get(id)) ?? null, [id]);
   const rows = useLiveQuery(() => db.check_ins.filter((c) => c.habit_id === id).toArray(), [id]);
+  const allChecks = useLiveQuery(() => db.check_ins.toArray(), []);
   const dayStart = settings?.day_start_hour ?? 0;
   const today = useLogicalToday(dayStart);
 
-  if (habit === undefined || rows === undefined) return <p class="empty muted">Loading...</p>;
+  if (habit === undefined || rows === undefined || allChecks === undefined) return <p class="empty muted">Loading...</p>;
   if (habit === null || habit.deleted_at) {
     return (
       <section class="screen">
@@ -35,16 +40,49 @@ export function DetailScreen({ id, desktop }: { id: string; desktop: boolean }) 
       </section>
     );
   }
-  return <Detail habit={habit} checks={rows} today={today} dayStart={dayStart} desktop={desktop} />;
+  return (
+    <Detail
+      habit={habit}
+      checks={rows}
+      allChecks={allChecks}
+      today={today}
+      dayStart={dayStart}
+      weekStart={settings?.week_start ?? 'sat'}
+      allowance={settings?.freeze_allowance_per_month ?? 2}
+      desktop={desktop}
+    />
+  );
 }
 
-function Detail({ habit: h, checks, today, dayStart, desktop }: { habit: Habit; checks: CheckIn[]; today: string; dayStart: number; desktop: boolean }) {
+function Detail({
+  habit: h,
+  checks,
+  allChecks,
+  today,
+  dayStart,
+  weekStart,
+  allowance,
+  desktop,
+}: {
+  habit: Habit;
+  checks: CheckIn[];
+  allChecks: CheckIn[];
+  today: string;
+  dayStart: number;
+  weekStart: WeekStart;
+  allowance: number;
+  desktop: boolean;
+}) {
   const map = new Map<string, CheckIn>();
   for (const c of checks) map.set(c.date, c);
   // Archived habits stop counting at their archive day.
   const asOf = h.archived_at ? logicalDay(new Date(h.archived_at), dayStart) : today;
-  const streak = computeStreaks(h, map, asOf, today);
-  const s30 = lastNDays(h, map, asOf, 30);
+  const streak = computeStreaks(h, map, asOf, today, weekStart);
+  const s30 = lastNDays(h, map, asOf, 30, weekStart);
+  const todayRow = map.get(today);
+  const todayStatus = todayRow && !todayRow.deleted_at ? todayRow.status : null;
+  const freezeLeft = freezesRemaining(allowance, allChecks, today);
+  const setToday = (s: StatusWrite | null) => void safely(() => setStatus(h.id, today, s));
   const strip: { day: string; status: DayStatus }[] = [];
   for (let d = addDays(today, -29); d <= today; d = addDays(d, 1)) {
     strip.push({ day: d, status: dayStatus(h, map.get(d), d, today) });
@@ -80,6 +118,7 @@ function Detail({ habit: h, checks, today, dayStart, desktop }: { habit: Habit; 
           <p class="muted">
             {scheduleLabel(h)} · since {longDay(h.start_date)}
             {h.type === 'count' && h.target ? ` · goal ${h.target}${h.unit ? ` ${h.unit}` : ''}` : ''}
+            {h.type === 'timer' && h.target ? ` · goal ${formatTimer(h.target)}` : ''}
           </p>
           {h.archived_at && <p class="tag">Archived</p>}
         </div>
@@ -100,6 +139,8 @@ function Detail({ habit: h, checks, today, dayStart, desktop }: { habit: Habit; 
         </div>
       </dl>
 
+      <Milestones habit={h} best={streak.best} current={streak.current} />
+
       <section class="card" aria-labelledby="strip-title">
         <h2 id="strip-title">Last 30 days</h2>
         <ol class="strip" aria-label="Last 30 days">
@@ -113,6 +154,38 @@ function Detail({ habit: h, checks, today, dayStart, desktop }: { habit: Habit; 
           <span class="dot done" /> Done <span class="dot missed" /> Missed <span class="dot off" /> Not scheduled
         </p>
       </section>
+
+      {!h.archived_at && isDue(h, today) && (
+        <section class="card" aria-labelledby="today-actions-title">
+          <h2 id="today-actions-title">Today</h2>
+          <div class="form-actions wrap">
+            {h.kind === 'quit' ? (
+              <button type="button" class="btn" aria-pressed={todayStatus === 'slip'} onClick={() => setToday(isSlip(todayRow) ? null : 'slip')}>
+                {todayStatus === 'slip' ? 'Undo slip' : 'Log slip'}
+              </button>
+            ) : (
+              <>
+                <button type="button" class="btn" aria-pressed={todayStatus === 'skip'} onClick={() => setToday(todayStatus === 'skip' ? null : 'skip')}>
+                  {todayStatus === 'skip' ? 'Unskip' : 'Skip'}
+                </button>
+                <button
+                  type="button"
+                  class="btn"
+                  aria-pressed={todayStatus === 'freeze'}
+                  disabled={todayStatus !== 'freeze' && freezeLeft <= 0}
+                  onClick={() => setToday(todayStatus === 'freeze' ? null : 'freeze')}
+                >
+                  {todayStatus === 'freeze' ? 'Unfreeze' : `Freeze (${freezeLeft} left this month)`}
+                </button>
+              </>
+            )}
+          </div>
+          {isExcused(todayRow) && <p class="muted small">Excused days do not break or count in your streak.</p>}
+        </section>
+      )}
+
+      <ScienceCard habit={h} />
+      {h.kind === 'quit' && <UrgeLog habit={h} />}
 
       {h.notes && (
         <section class="card">

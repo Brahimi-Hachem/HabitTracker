@@ -51,7 +51,7 @@ describe('JSON export -> import round trip', () => {
   it('export file carries format and schema_version', async () => {
     const file = await buildExport();
     expect(file.format).toBe(EXPORT_FORMAT);
-    expect(file.schema_version).toBe(1);
+    expect(file.schema_version).toBe(2);
   });
 
   it('import writes outbox rows for changed records', async () => {

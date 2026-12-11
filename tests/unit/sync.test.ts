@@ -6,6 +6,7 @@ import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import { db, type SyncTable } from '../../src/db/schema';
 import { checkInId, createHabit, initRepo, setCheck, updateSettings } from '../../src/db/repo';
 import { SyncEngine } from '../../src/sync/engine';
+import { SYNC_ORDER } from '../../src/sync/mapping';
 import { remoteWins, tsKey } from '../../src/sync/lww';
 import { statusLine } from '../../src/sync/status';
 import type { SyncStatus } from '../../src/sync/engine';
@@ -23,6 +24,8 @@ interface ApiError { message: string; code?: string; status?: number }
 class FakeServer {
   tables: Record<string, Map<string, Row>> = {
     habits: new Map(), categories: new Map(), check_ins: new Map(), settings: new Map(),
+    foods: new Map(), food_entries: new Map(), workouts: new Map(), weights: new Map(), notes: new Map(),
+    urges: new Map(), planner_events: new Map(), push_subscriptions: new Map(),
   };
   clock = 0;
   calls: { op: string; table: string; n: number }[] = [];
@@ -379,7 +382,7 @@ describe('pull, tombstones and cursor', () => {
     server.calls.length = 0;
     await engine.syncNow();
     const selects = server.calls.filter((c) => c.op === 'select').length;
-    expect(selects).toBe(4); // habits, categories, settings, check_ins: nothing new, nothing re-applied
+    expect(selects).toBe(SYNC_ORDER.length); // one select per synced table: nothing new, nothing re-applied
     engine.stop();
   });
 });
@@ -554,5 +557,84 @@ describe('status panel', () => {
     expect(seen.some((s) => s.lastError === 'Failed to fetch')).toBe(true);
     expect(statusLine(engine.getStatus())).toBe('Sync failed, will retry');
     engine.stop();
+  });
+});
+
+describe('v1.4 modules tables (config-only sync)', () => {
+  const FOOD = 'f0000000-0000-4000-8000-0000000000aa';
+  const ENTRY = 'e0000000-0000-4000-8000-0000000000bb';
+
+  it('a custom food pushes with its wire columns; built-in seed food never leaves the device', async () => {
+    const server = new FakeServer();
+    const { engine } = device(server);
+    await engine.signIn(EMAIL, PASSWORD);
+    const ts = '2026-12-10T12:00:00.000Z';
+    await db.foods.put({
+      id: FOOD, created_at: ts, updated_at: ts, deleted_at: null, device_id: 'phone', name: 'Chorba bowl',
+      kcal_per_serving: 250, serving_label: 'bowl', protein_g: 12, carbs_g: null, fat_g: null,
+      is_builtin: false, favorite: true, last_used_at: null,
+    });
+    await dirty('foods', FOOD, ts);
+    await db.foods.put({
+      id: 'seed-chorba', created_at: ts, updated_at: ts, deleted_at: null, device_id: 'seed', name: 'Chorba',
+      kcal_per_serving: 250, serving_label: 'bowl', protein_g: null, carbs_g: null, fat_g: null,
+      is_builtin: true, favorite: false, last_used_at: null,
+    });
+    await dirty('foods', 'seed-chorba', ts);
+    await engine.syncNow();
+    engine.stop();
+
+    const rows = server.rowsOf('foods');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ user_id: USER, id: FOOD, name: 'Chorba bowl', kcal_per_serving: 250, favorite: true, is_builtin: false });
+    expect(rows[0]).not.toHaveProperty('seed');
+    expect(await db.outbox.where('table').equals('foods').count()).toBe(0);
+  });
+
+  it('a food entry pulled from another device lands locally with normalised timestamps', async () => {
+    const server = new FakeServer();
+    server.tables.food_entries.set(`${USER}|${ENTRY}`, {
+      id: ENTRY, user_id: USER, created_at: '2026-12-10T08:00:00+00:00', updated_at: '2026-12-10T08:00:00+00:00',
+      deleted_at: null, device_id: 'pc', date: '2026-12-10', meal: 'breakfast', food_id: null, name: 'Khobz',
+      servings: 2, kcal: 300, protein_g: 9, carbs_g: 60, fat_g: 1, source: 'voice',
+      server_updated_at: '2026-12-10T12:00:00.000001+00:00',
+    });
+    const { engine } = device(server);
+    await engine.signIn(EMAIL, PASSWORD);
+    engine.stop();
+
+    const local = await db.food_entries.get(ENTRY);
+    expect(local).toMatchObject({ name: 'Khobz', meal: 'breakfast', servings: 2, kcal: 300, source: 'voice', date: '2026-12-10' });
+    expect(local?.created_at).toBe('2026-12-10T08:00:00.000Z');
+  });
+
+  it('settings body profile and habit science fields round-trip to the server', async () => {
+    const server = new FakeServer();
+    const { engine } = device(server);
+    await engine.signIn(EMAIL, PASSWORD);
+    const ts = '2026-12-10T12:30:00.000Z';
+    const s = await db.settings.get('singleton');
+    await db.settings.put({ ...s!, sex: 'female', birth_year: 1990, height_cm: 165, activity_level: 'light', goal: 'lose', kcal_target_override: 1600, updated_at: ts, device_id: 'phone' });
+    await dirty('settings', 'singleton', ts);
+    await engine.syncNow();
+    engine.stop();
+
+    const remote = server.tables.settings.get(USER) as Row;
+    expect(remote).toMatchObject({ sex: 'female', birth_year: 1990, height_cm: 165, goal: 'lose', kcal_target_override: 1600 });
+  });
+
+  it('a new table with a missing NOT NULL field gets its config default instead of null', async () => {
+    const server = new FakeServer();
+    const { engine } = device(server);
+    await engine.signIn(EMAIL, PASSWORD);
+    const ts = '2026-12-10T13:00:00.000Z';
+    // Pre-v1.4 style record: no `pinned` / `body` fields at all.
+    await db.notes.put({ id: 'n0000000-0000-4000-8000-0000000000cc', created_at: ts, updated_at: ts, deleted_at: null, device_id: 'phone' } as never);
+    await dirty('notes', 'n0000000-0000-4000-8000-0000000000cc', ts);
+    await engine.syncNow();
+    engine.stop();
+
+    const row = server.rowsOf('notes')[0];
+    expect(row).toMatchObject({ title: '', body: '', pinned: false });
   });
 });

@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { CheckIn, Habit } from '../../db/schema';
+import type { StatusWrite } from '../../db/repo';
+import { elapsedSeconds, formatTimer, type RunningTimer } from '../../domain/timer';
 import { isDoneCheckIn } from '../../domain/streaks';
 import { plural } from '../format';
 import { Icon, type IconName } from './Icon';
@@ -11,23 +13,40 @@ export interface DragHandlers {
   onDragEnd: () => void;
 }
 
+/** Timer state shared by all rows on Today (one running timer at a time). */
+export interface TimerControls {
+  running: RunningTimer | null;
+  now: number;
+  onStart: () => void;
+  onStop: () => void;
+}
+
 interface Props {
   habit: Habit;
   checkin: CheckIn | undefined;
   streak: number;
   canUp: boolean;
   canDown: boolean;
+  /** Freezes left this month (setting minus used). */
+  freezeLeft: number;
   onCheck: (done: boolean) => void;
   onCount: (value: number) => void;
+  onStatus: (status: StatusWrite | null) => void;
   onNote: (note: string | null) => void;
   onMove: (dir: -1 | 1) => void;
+  timer?: TimerControls;
   drag?: DragHandlers;
   dragging?: boolean;
+  /** Name of the habit this one is stacked after (habit science). */
+  after?: string | null;
 }
 
 export function HabitRow(p: Props) {
   const { habit: h, checkin } = p;
+  const status = checkin && !checkin.deleted_at ? checkin.status : null;
   const done = isDoneCheckIn(h, checkin);
+  const isQuit = h.kind === 'quit';
+  const isTimer = h.type === 'timer';
   const value = checkin && !checkin.deleted_at ? (checkin.value ?? 0) : 0;
   const [noteOpen, setNoteOpen] = useState(false);
   const [draft, setDraft] = useState(checkin?.note ?? '');
@@ -42,8 +61,20 @@ export function HabitRow(p: Props) {
     if (clean !== value) p.onCount(clean);
   };
 
-  const meta: string[] = [p.streak > 0 ? `Streak ${plural(p.streak, 'day')}` : 'No streak yet'];
+  const running = p.timer?.running && p.timer.running.habitId === h.id ? p.timer.running : null;
+  const elsewhere = !!p.timer?.running && !running;
+  const liveSeconds = running && p.timer ? elapsedSeconds(running.startedAt, p.timer.now) : 0;
+  const totalSeconds = value + liveSeconds;
+
+  const meta: string[] = [];
+  if (isQuit) meta.push(status === 'slip' ? 'Slipped today' : 'Clean today');
+  if (status === 'skip') meta.push('Skipped');
+  if (status === 'freeze') meta.push('Frozen');
+  meta.push(p.streak > 0 ? `${isQuit ? 'Clean streak' : 'Streak'} ${plural(p.streak, 'day')}` : 'No streak yet');
   if (h.type === 'count') meta.push(`${value} / ${h.target}${h.unit ? ` ${h.unit}` : ''}`);
+  if (isTimer) meta.push(h.target ? `${formatTimer(totalSeconds)} / ${formatTimer(h.target)}` : formatTimer(totalSeconds));
+
+  const slipped = status === 'slip';
 
   return (
     <li
@@ -64,9 +95,19 @@ export function HabitRow(p: Props) {
             {h.name}
           </a>
           <div class="habit-meta">{meta.join(' · ')}</div>
+          {p.after && <div class="habit-stack">After: {p.after}</div>}
         </div>
 
-        {h.type === 'check' ? (
+        {isQuit ? (
+          <button
+            type="button"
+            class="btn slip-btn"
+            aria-pressed={slipped}
+            onClick={() => p.onStatus(slipped ? null : 'slip')}
+          >
+            {slipped ? 'Undo slip' : 'Log slip'}
+          </button>
+        ) : h.type === 'check' ? (
           <button
             type="button"
             class="check-btn"
@@ -76,6 +117,19 @@ export function HabitRow(p: Props) {
           >
             {done && <Icon name="check" size={28} />}
           </button>
+        ) : isTimer ? (
+          p.timer && (
+            <button
+              type="button"
+              class={`btn ${running ? 'danger' : ''}`}
+              aria-label={running ? `Stop timer for ${h.name}` : `Start timer for ${h.name}`}
+              disabled={elsewhere}
+              title={elsewhere ? 'Stop the running timer first' : undefined}
+              onClick={() => (running ? p.timer?.onStop() : p.timer?.onStart())}
+            >
+              {running ? 'Stop' : 'Start'}
+            </button>
+          )
         ) : (
           <div class="count-ctl" role="group" aria-label={`Count for ${h.name}`}>
             <button type="button" class="round-btn" aria-label={`Decrease ${h.name}`} disabled={value <= 0} onClick={() => commitCount(value - 1)}>
@@ -109,6 +163,29 @@ export function HabitRow(p: Props) {
           <Icon name="note" size={18} />
           <span>{checkin?.note ? 'Edit note' : 'Add note'}</span>
         </button>
+        {!isQuit && (
+          <>
+            <button
+              type="button"
+              class="tool-btn"
+              aria-pressed={status === 'skip'}
+              onClick={() => p.onStatus(status === 'skip' ? null : 'skip')}
+            >
+              <span>{status === 'skip' ? 'Unskip' : 'Skip'}</span>
+            </button>
+            <button
+              type="button"
+              class="tool-btn"
+              aria-pressed={status === 'freeze'}
+              disabled={status !== 'freeze' && p.freezeLeft <= 0}
+              onClick={() => p.onStatus(status === 'freeze' ? null : 'freeze')}
+              aria-label={status === 'freeze' ? `Unfreeze ${h.name}` : `Freeze (${p.freezeLeft}) ${h.name}, ${p.freezeLeft} left this month`}
+              title={`${p.freezeLeft} freezes left this month`}
+            >
+              <span>{status === 'freeze' ? 'Unfreeze' : `Freeze (${p.freezeLeft})`}</span>
+            </button>
+          </>
+        )}
         <span class="spacer" />
         <button type="button" class="round-btn small" aria-label={`Move ${h.name} up`} disabled={!p.canUp} onClick={() => p.onMove(-1)}>
           <Icon name="up" />
