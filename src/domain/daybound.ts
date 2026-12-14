@@ -2,7 +2,7 @@
 // Dates are 'YYYY-MM-DD' strings. Arithmetic is done in UTC on calendar parts,
 // so DST changes never shift a day (never add 24 h).
 
-/** Week start. App default is Saturday (CEO, 2026-12-10). */
+/** Week start. App default is Saturday. */
 export type WeekStart = 'sat' | 'sun' | 'mon';
 
 const WEEK_START_DOW: Record<WeekStart, number> = { sun: 0, mon: 1, sat: 6 };

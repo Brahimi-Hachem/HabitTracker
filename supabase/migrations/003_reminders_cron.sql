@@ -1,7 +1,7 @@
 -- Habit Tracker: minute cron that calls the send-reminders Edge Function through pg_net.
 -- Requires 001 and 002. Safe to re-run (idempotent).
--- NO secrets in this file. Before the job can succeed, the CEO creates two Vault secrets in the
--- Supabase SQL editor (steps in work/2026-12-10-habit-tracker/ceo-push-setup.md):
+-- NO secrets in this file. Before the job can succeed, the project owner creates two Vault secrets in the
+-- Supabase SQL editor (see README):
 --   name 'reminders_function_url'  value: https://<project-ref>.supabase.co/functions/v1/send-reminders
 --   name 'reminders_cron_secret'   value: the same random string as the CRON_SECRET function secret
 -- The job reads them at run time, so the secrets never appear in cron.job or in this repo.

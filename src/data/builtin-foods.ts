@@ -6,7 +6,7 @@
 //
 // Row format: [slug, name, serving label, kcal, protein g, carbs g, fat g, aliases[]]
 // Aliases are matched accent-insensitively (see domain/food-match.ts), so write them plain.
-// Aliases mix English, French and Algerian names. [CHECK] for CEO, spelling and usage to confirm: gazouz, rouz, mhacha, seksou, sfa, rghaif, atay, qahwa.
+// Aliases mix English, French and Algerian names.
 import { v5 as uuidv5 } from 'uuid';
 
 /** Fixed namespace so built-in ids are identical on every device (uuid v5 of the slug). */

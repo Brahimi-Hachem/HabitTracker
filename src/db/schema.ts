@@ -78,7 +78,7 @@ export interface Settings extends Common {
   timezone: string | null; // IANA, for habit reminder times
 }
 
-// ---- v1.4+ modules (see work/2026-12-10-habit-tracker/spec.md section 8) ----
+// ---- v1.4+ modules ----
 
 export interface Food extends Common {
   name: string;

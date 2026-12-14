@@ -86,3 +86,6 @@ tests/
   unit/  sql/
 docs/    screenshots
 ```
+
+## Licence
+MIT (see LICENSE).
